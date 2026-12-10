@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DEEP IN THE WOODS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+  <style>
+    :root {
+      --text-main: #f2f5f0;
+      --horror-red: #9e1b1b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    /* =========================================
+       1. 시작 화면
+       ========================================= */
+    #start-screen {
+      background-color: #0e1612;
+      z-index: 30;
+    }
+
+    #start-bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #start-btn-visual {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      z-index: 4;
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+      transition: transform 0.12s ease;
+    }
+
+    #start-btn {
+      position: absolute;
+      bottom: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 68%;
+      max-width: 280px;
+      height: 76px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      z-index: 6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    #start-btn:active + #start-btn-visual,
+    #start-btn:active {
+      transform: translateX(-50%) scale(0.96);
+    }
+    #start-btn:disabled {
+      cursor: not-allowed;
+    }
+
+    .fallback-start-btn {
+      background-color: #2f7d44;
+      color: #fff;
+      border: 2px solid #ffffff;
+      padding: 12px 38px;
+      font-family: "Nanum Brush Script", cursive;
+      font-size: 2rem;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .error-box {
+      position: absolute;
+      bottom: 14%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8;
+      background: rgba(0, 0, 0, 0.88);
+      padding: 8px 14px;
+      border-radius: 8px;
+      color: #ff8a8a;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      width: 88%;
+      max-width: 320px;
+      text-align: center;
+      display: none;
+    }
+
+    /* =========================================
+       2. 게임 플레이 화면
+       ========================================= */
+    #game-screen {
+      background: #000;
+      z-index: 10;
+    }
+
+    #camera-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      transition: filter 1.5s ease;
+    }
+
+    #camera-feed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #camera-wrapper.stage-0 { filter: brightness(1.0) contrast(1.0) saturate(1.0); }
+    #camera-wrapper.stage-1 { filter: brightness(0.92) contrast(1.06) saturate(0.82); }
+    #camera-wrapper.stage-2 { filter: brightness(0.82) contrast(1.16) saturate(0.55) sepia(0.16); }
+    #camera-wrapper.stage-3 { filter: brightness(0.68) contrast(1.26) saturate(0.35) sepia(0.26) hue-rotate(-10deg); }
+    #camera-wrapper.stage-4 { filter: brightness(0.45) contrast(1.42) saturate(0.15) sepia(0.36) hue-rotate(-18deg); }
+
+    #atmosphere-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      transition: opacity 1.5s ease, box-shadow 1.5s ease;
+    }
+    #atmosphere-overlay.stage-1 {
+      box-shadow: inset 0 0 70px rgba(10, 15, 10, 0.65);
+    }
+    #atmosphere-overlay.stage-2 {
+      box-shadow: inset 0 0 110px rgba(5, 10, 5, 0.82);
+      background: radial-gradient(circle, transparent 55%, rgba(18, 24, 15, 0.45) 100%);
+    }
+    #atmosphere-overlay.stage-3 {
+      box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.92);
+      background:
+        radial-gradient(circle at 20% 25%, rgba(200, 220, 210, 0.08) 0%, transparent 18%),
+        radial-gradient(circle at 82% 70%, rgba(200, 220, 210, 0.1) 0%, transparent 22%),
+        radial-gradient(circle, transparent 40%, rgba(5, 8, 5, 0.72) 100%);
+    }
+    #atmosphere-overlay.stage-4 {
+      box-shadow: inset 0 0 190px rgba(0, 0, 0, 0.98);
+      background:
+        radial-gradient(circle at 18% 20%, rgba(180, 200, 185, 0.12) 0%, transparent 22%),
+        radial-gradient(circle at 80% 75%, rgba(180, 200, 185, 0.14) 0%, transparent 25%),
+        radial-gradient(circle at 50% 85%, rgba(150, 170, 155, 0.1) 0%, transparent 20%),
+        radial-gradient(circle, transparent 25%, rgba(0, 0, 0, 0.88) 100%);
+    }
+
+    #forest-frame-img {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      z-index: 28;
+    }
+
+    #fallback-frame {
+      position: fixed;
+      inset: 10px;
+      border: 3px solid rgba(58, 86, 63, 0.75);
+      border-radius: 18px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      z-index: 28;
+      display: none;
+    }
+
+    #signboard-img {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    #anomaly-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 14;
+      overflow: hidden;
+    }
+
+    .anomaly-shadow {
+      position: absolute;
+      width: 140px;
+      height: 260px;
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.88) 0%, transparent 72%);
+      filter: blur(8px);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .glitch-flicker {
+      animation: screenFlicker 0.18s steps(2) 2;
+    }
+
+    @keyframes screenFlicker {
+      0% { filter: invert(0.85) contrast(2); transform: translateX(-4px); }
+      50% { filter: brightness(0.2); transform: translateX(4px); }
+      100% { filter: none; transform: translateX(0); }
+    }
+
+    /* =========================================
+       상단 체크리스트 아이콘 5개 그룹 정렬 & 균등 간격 (유지)
+       ========================================= */
+    #top-hud {
+      position: fixed;
+      top: 5.5%;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 36;
+      pointer-events: none;
+    }
+
+    .encyclopedia-bar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 13px;
+      padding: 0 28px;
+    }
+
+    .dex-slot {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .dex-slot img.cropped-icon {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
+      transition: filter 0.3s ease;
+    }
+
+    .dex-slot .red-x {
+      position: absolute;
+      inset: 0;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 5;
+    }
+    .dex-slot.collected .red-x {
+      display: flex;
+    }
+    .dex-slot.collected img {
+      filter: grayscale(0.85) brightness(0.45);
+    }
+
+    /* 중앙 손그림 조준 프레임 */
+    #reticle-area {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #reticle-img {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    #reticle-area.detecting #reticle-img {
+      transform: scale(1.03);
+      filter: drop-shadow(0 0 12px #8ff5a4) sepia(1) hue-rotate(75deg) saturate(4);
+    }
+
+    .fallback-reticle {
+      width: 195px;
+      height: 195px;
+      border: 2.5px solid rgba(255, 255, 255, 0.85);
+      border-radius: 8px;
+      display: none;
+    }
+    #reticle-area.detecting .fallback-reticle {
+      border-color: #8ff5a4;
+      box-shadow: 0 0 18px rgba(143, 245, 164, 0.5);
+    }
+
+    #countdown-display {
+      position: absolute;
+      top: 47%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-family: "Nanum Brush Script", cursive;
+      font-size: 3.6rem;
+      color: #ffffff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+      display: none;
+    }
+
+    /* 하단 나무 팻말 위 텍스트 */
+    #ai-status-text {
+      position: fixed;
+      bottom: 18.2%;
+      left: 0;
+      right: 0;
+      font-family: "Nanum Brush Script", cursive;
+      font-size: 1.38rem;
+      color: #ffffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.85);
+      text-align: center;
+      padding: 0 24px;
+      z-index: 33;
+      pointer-events: none;
+    }
+
+    #target-instruction {
+      position: fixed;
+      bottom: 10.6%;
+      left: 0;
+      right: 0;
+      font-family: "Nanum Brush Script", cursive;
+      font-size: 2.15rem;
+      font-weight: 700;
+      color: #16120e;
+      text-align: center;
+      line-height: 1;
+      padding: 0 54px;
+      z-index: 33;
+      pointer-events: none;
+    }
+
+    #debug-bar {
+      position: fixed;
+      bottom: 4px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 0.72rem;
+      color: rgba(255, 255, 255, 0.65);
+      z-index: 34;
+      pointer-events: none;
+    }
+
+    /* =========================================
+       캐릭터(요정) 발견 연출 (부드럽고 자연스러운 소환 감성)
+       ========================================= */
+    #fairy-reveal-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, rgba(20, 30, 22, 0.86) 0%, rgba(5, 8, 6, 0.95) 100%);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 26;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+    }
+    #fairy-reveal-overlay.active {
+      display: flex;
+      animation: overlayBackdropIn 0.7s ease-out forwards;
+    }
+
+    @keyframes overlayBackdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .fairy-stage-box {
+      position: relative;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-top: 1.5vh;
+      margin-bottom: 10px;
+      z-index: 2;
+    }
+
+    /* 경계선 없이 은은하고 넓게 퍼지는 다층 숲빛 후광 */
+    .fairy-backlight {
+      position: absolute;
+      width: 440px;
+      height: 440px;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(255, 250, 210, 0.36) 0%,
+        rgba(205, 240, 185, 0.2) 28%,
+        rgba(135, 195, 150, 0.08) 52%,
+        transparent 75%
+      );
+      filter: blur(12px);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    #fairy-reveal-overlay.active .fairy-backlight {
+      animation:
+        backlightSoftBloom 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        backlightGentlePulse 3.8s ease-in-out 1.4s infinite alternate;
+    }
+
+    @keyframes backlightSoftBloom {
+      0% { transform: scale(0.5); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes backlightGentlePulse {
+      from { transform: scale(0.96); opacity: 0.85; }
+      to { transform: scale(1.04); opacity: 1; }
+    }
+
+    /* 은은하게 떠오르는 숲빛 입자 */
+    .fairy-motes {
+      position: absolute;
+      width: 300px;
+      height: 300px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .mote {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #fff9c4;
+      box-shadow: 0 0 8px #fff59d, 0 0 14px #c5e1a5;
+      opacity: 0;
+    }
+
+    #fairy-reveal-overlay.active .mote {
+      animation: moteDriftUp 3s ease-in-out infinite;
+    }
+    .mote:nth-child(1) { left: 22%; top: 70%; animation-delay: 0.2s; }
+    .mote:nth-child(2) { left: 76%; top: 64%; animation-delay: 0.55s; }
+    .mote:nth-child(3) { left: 30%; top: 34%; animation-delay: 0.8s; }
+    .mote:nth-child(4) { left: 70%; top: 30%; animation-delay: 0.35s; }
+    .mote:nth-child(5) { left: 50%; top: 76%; animation-delay: 0.65s; }
+    .mote:nth-child(6) { left: 18%; top: 48%; animation-delay: 0.95s; }
+
+    @keyframes moteDriftUp {
+      0% { transform: translateY(8px) scale(0.6); opacity: 0; }
+      40% { opacity: 0.85; }
+      100% { transform: translateY(-30px) scale(1.05); opacity: 0; }
+    }
+
+    /* 오버슈트나 번쩍임 없이 안개 속에서 부드럽게 피어나듯 나타나는 캐릭터 */
+    #fairy-artwork {
+      position: relative;
+      width: auto;
+      height: auto;
+      max-width: 92vw;
+      max-height: 56vh;
+      object-fit: contain;
+      z-index: 2;
+      opacity: 0;
+    }
+
+    #fairy-reveal-overlay.active #fairy-artwork {
+      animation:
+        fairySmoothEmerge 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        fairyCalmFloat 3.6s ease-in-out 1.15s infinite alternate;
+    }
+
+    @keyframes fairySmoothEmerge {
+      0% {
+        opacity: 0;
+        transform: scale(0.86) translateY(14px);
+        filter: blur(5px) brightness(0.9);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+        filter: blur(0px) brightness(1.02) contrast(1.04) saturate(1.04);
+      }
+    }
+
+    @keyframes fairyCalmFloat {
+      from { transform: translateY(0px); }
+      to { transform: translateY(-4px); }
+    }
+
+    #fairy-eng-name {
+      font-size: 1.32rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #f7faf6;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+      margin-bottom: 6px;
+      z-index: 2;
+      opacity: 0;
+    }
+
+    #fairy-traits-text {
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: #d6e0d8;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      white-space: pre-line;
+      margin-bottom: 64px;
+      z-index: 2;
+      opacity: 0;
+    }
+
+    #fairy-reveal-overlay.active #fairy-eng-name {
+      animation: textCalmFade 0.65s ease-out 0.35s forwards;
+    }
+    #fairy-reveal-overlay.active #fairy-traits-text {
+      animation: textCalmFade 0.65s ease-out 0.5s forwards;
+    }
+
+    @keyframes textCalmFade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .tap-to-continue-hint {
+      position: absolute;
+      bottom: 20.5%;
+      font-size: 0.82rem;
+      color: rgba(255, 255, 255, 0.65);
+      letter-spacing: 0.08em;
+      z-index: 2;
+      animation: pulseHint 2.2s infinite;
+    }
+
+    @keyframes pulseHint {
+      0%, 100% { opacity: 0.38; }
+      50% { opacity: 0.92; }
+    }
+
+    /* =========================================
+       [유지] 암흑 탐색 안내 문구 (기존 순차 전환 그대로 유지)
+       ========================================= */
+    #darkness-prompt-layer {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 22;
+      pointer-events: none;
+      text-align: center;
+      padding: 20px;
+    }
+    #darkness-prompt-layer.active {
+      display: flex;
+      animation: calmPromptFadeIn 0.8s ease-out forwards;
+    }
+
+    .darkness-text-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: opacity 0.65s ease, transform 0.65s ease;
+    }
+
+    .darkness-text-group.fade-switching {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+
+    .darkness-ko {
+      font-family: "Nanum Brush Script", cursive;
+      font-size: 2.75rem;
+      color: #f2f2f2;
+      letter-spacing: 0.06em;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.98);
+      margin-bottom: 6px;
+    }
+
+    .darkness-en {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.24em;
+      color: #b5b5b5;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98);
+    }
+
+    @keyframes calmPromptFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================
+       최종 엔딩 화면 (칠흑 -> 정적 -> 실눈 안광 -> 서늘한 개안 -> 동공 응시)
+       ========================================= */
+    #ending-screen {
+      background: #000000;
+      z-index: 50;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    #monster-eyes-wrapper {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      z-index: 51;
+      background: #000000;
+    }
+
+    /* 1. 원본 눈 이미지 (어둠 속에서 숨을 죽이고 있다가 초점을 좁히며 응시) */
+    #monster-eyes-img {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      max-height: none;
+      object-fit: cover;
+      opacity: 0;
+      transform: scale(0.98);
+      filter: brightness(0.15) contrast(1.8);
+    }
+
+    /* 3단계: 어둠 속에서 아주 희미한 눈의 윤곽과 붉은 기운만 드러남 */
+    #monster-eyes-img.stage-slit-glow {
+      animation: eerieSlitEmber 1.35s ease-in-out forwards;
+    }
+
+    @keyframes eerieSlitEmber {
+      0% {
+        opacity: 0;
+        transform: scale(0.98);
+        filter: brightness(0.12) contrast(2.0);
+      }
+      100% {
+        opacity: 0.62;
+        transform: scale(0.99);
+        filter: brightness(0.65) contrast(1.65) saturate(1.15);
+      }
+    }
+
+    /* 4~6단계: 눈꺼풀이 완전히 열리며 동공의 강렬한 시선이 꽂힘 */
+    #monster-eyes-img.stage-full-stare {
+      opacity: 1;
+      animation:
+        piercingEyeAwaken 1.25s cubic-bezier(0.18, 0.88, 0.28, 1) forwards,
+        coldPredatorLock 2.1s ease-in-out 1.25s forwards;
+    }
+
+    @keyframes piercingEyeAwaken {
+      0% {
+        opacity: 0.62;
+        transform: scale(0.99);
+        filter: brightness(0.65) contrast(1.65);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1.03);
+        filter: brightness(1.12) contrast(1.38) saturate(1.12) drop-shadow(0 0 26px rgba(210, 35, 10, 0.55));
+      }
+    }
+
+    /* 눈이 완전히 떠진 후 플레이어를 노려보며 미세하게 줌인·동공 떨림 */
+    @keyframes coldPredatorLock {
+      0% {
+        transform: scale(1.03) translate(0px, 0px);
+        filter: brightness(1.12) contrast(1.38);
+      }
+      28% {
+        transform: scale(1.05) translate(-3px, 1px);
+        filter: brightness(1.22) contrast(1.45);
+      }
+      55% {
+        transform: scale(1.065) translate(2px, -1px);
+        filter: brightness(1.15) contrast(1.4);
+      }
+      80% {
+        transform: scale(1.075) translate(-1px, 0px);
+        filter: brightness(1.24) contrast(1.48);
+      }
+      100% {
+        transform: scale(1.08) translate(0px, 0px);
+        filter: brightness(1.2) contrast(1.45);
+      }
+    }
+
+    #monster-eyes-img.fade-black-out {
+      animation: quietFadeToBlack 0.65s ease-in forwards !important;
+    }
+
+    @keyframes quietFadeToBlack {
+      0% { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 0; transform: scale(1.09); display: none; }
+    }
+
+    /* 2. 위·아래 눈꺼풀 셔터 (경계선 없는 부드러운 검정 페더 그라데이션으로 실제 눈꺼풀 개폐 구현) */
+    .eyelid-shutter {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 56vh;
+      pointer-events: none;
+      z-index: 52;
+      transition: transform 1.25s cubic-bezier(0.18, 0.88, 0.28, 1);
+    }
+
+    #eyelid-top {
+      top: 0;
+      background: linear-gradient(
+        to bottom,
+        #000000 0%,
+        #000000 84%,
+        rgba(0, 0, 0, 0.94) 92%,
+        transparent 100%
+      );
+      transform: translateY(0%);
+    }
+
+    #eyelid-bottom {
+      bottom: 0;
+      background: linear-gradient(
+        to top,
+        #000000 0%,
+        #000000 84%,
+        rgba(0, 0, 0, 0.94) 92%,
+        transparent 100%
+      );
+      transform: translateY(0%);
+    }
+
+    /* 3단계: 눈꺼풀이 아주 가느다란 실눈 틈만 살짝 벌어짐 */
+    #eyelid-top.slit-open {
+      transition-duration: 1.35s;
+      transform: translateY(-9.5%);
+    }
+    #eyelid-bottom.slit-open {
+      transition-duration: 1.35s;
+      transform: translateY(9.5%);
+    }
+
+    /* 4단계: 감겨 있던 눈꺼풀이 위아래로 완전히 벌어지며 눈동자 노출 */
+    #eyelid-top.wide-open {
+      transition-duration: 1.2s;
+      transform: translateY(-105%);
+    }
+    #eyelid-bottom.wide-open {
+      transition-duration: 1.2s;
+      transform: translateY(105%);
+    }
+
+    #system-error-box {
+      display: none;
+      flex-direction: column;
+      align-items: flex-start;
+      width: 88%;
+      max-width: 340px;
+      border: 1px solid rgba(220, 38, 38, 0.75);
+      background: rgba(22, 3, 3, 0.88);
+      padding: 20px 18px;
+      border-radius: 6px;
+      font-family: "Courier New", Courier, monospace;
+      box-shadow: 0 0 36px rgba(185, 28, 28, 0.35);
+      z-index: 54;
+    }
+
+    #system-error-box.active {
+      display: flex;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .sys-err-header {
+      color: #ef4444;
+      font-size: 0.9rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sys-err-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #ef4444;
+      animation: blinkDot 0.7s infinite;
+    }
+
+    @keyframes blinkDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.15; }
+    }
+
+    .sys-err-line {
+      color: #e2d1d1;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      margin-bottom: 6px;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    .sys-err-line.visible { opacity: 1; }
+
+    .sys-err-code {
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: #a34848;
+      letter-spacing: 0.14em;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    .sys-err-code.visible { opacity: 1; }
+
+    #restart-btn {
+      margin-top: 36px;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #8c948f;
+      padding: 12px 26px;
+      font-size: 0.85rem;
+      letter-spacing: 0.1em;
+      border-radius: 999px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 54;
+      transition: opacity 1s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+    #restart-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. 시작 화면 -->
+  <section id="start-screen" class="screen active">
+    <img id="start-bg-img" src="start_bg.png" alt="DEEP IN THE WOODS" />
+    <button id="start-btn" aria-label="탐색 시작하기">
+      <span class="fallback-start-btn" id="fallback-start-btn" style="display:none;">탐색 시작하기</span>
+    </button>
+    <img id="start-btn-visual" src="start_btn.png" alt="" />
+    <p id="start-error" class="error-box"></p>
+  </section>
+
+  <!-- 2. 메인 게임 화면 -->
+  <section id="game-screen" class="screen">
+    <div id="camera-wrapper" class="stage-0">
+      <video id="camera-feed" playsinline autoplay muted></video>
+      <div id="atmosphere-overlay" class="stage-0"></div>
+      <div id="anomaly-layer"></div>
+    </div>
+
+    <img id="forest-frame-img" src="frame.png" alt="" />
+    <div id="fallback-frame"></div>
+    <img id="signboard-img" src="signboard.png" alt="" />
+
+    <!-- 상단 체크리스트 아이콘 5개 그룹 -->
+    <header id="top-hud">
+      <div class="encyclopedia-bar" id="encyclopedia-bar"></div>
+    </header>
+
+    <div id="reticle-area">
+      <img id="reticle-img" src="reticle.png" alt="" />
+      <div class="fallback-reticle" id="fallback-reticle"></div>
+      <div id="countdown-display">3.0</div>
+    </div>
+
+    <!-- 암흑 탐색 안내 문구 -->
+    <div id="darkness-prompt-layer">
+      <div class="darkness-text-group" id="darkness-text-group">
+        <div class="darkness-ko" id="darkness-ko-text">암흑을 비추세요.</div>
+        <div class="darkness-en" id="darkness-en-text">PHOTOGRAPH THE DARKNESS.</div>
+      </div>
+    </div>
+
+    <!-- 하단 안내 문구 + 나무 팻말 텍스트 -->
+    <div id="ai-status-text">중앙 사각형 안에 자연물을 3초간 비춰주세요</div>
+    <div id="target-instruction">숲속을 둘러보세요.</div>
+    <div id="debug-bar"></div>
+  </section>
+
+  <!-- 3. 요정 발견 연출 레이어 -->
+  <div id="fairy-reveal-overlay">
+    <div class="fairy-stage-box">
+      <div class="fairy-backlight"></div>
+      <div class="fairy-motes">
+        <span class="mote"></span>
+        <span class="mote"></span>
+        <span class="mote"></span>
+        <span class="mote"></span>
+        <span class="mote"></span>
+        <span class="mote"></span>
+      </div>
+      <img id="fairy-artwork" src="" alt="발견한 요정" />
+    </div>
+    <div id="fairy-eng-name"></div>
+    <div id="fairy-traits-text"></div>
+    <div class="tap-to-continue-hint">화면을 터치하여 계속 탐색하기</div>
+  </div>
+
+  <!-- 4. 최종 엔딩 화면 -->
+  <section id="ending-screen" class="screen">
+    <div id="monster-eyes-wrapper">
+      <img id="monster-eyes-img" src="monster_eyes.png" alt="" />
+      <div id="eyelid-top" class="eyelid-shutter"></div>
+      <div id="eyelid-bottom" class="eyelid-shutter"></div>
+    </div>
+
+    <div id="system-error-box">
+      <div class="sys-err-header">
+        <span class="sys-err-dot"></span>
+        <span>[경고] CAMERA FEED LOST</span>
+      </div>
+      <div class="sys-err-line" id="err-line-1">&gt; 알 수 없는 피사체가 감지되었습니다.</div>
+      <div class="sys-err-line" id="err-line-2">&gt; 비정상적인 생체 신호가 기록되었습니다.</div>
+      <div class="sys-err-line" id="err-line-3">&gt; 카메라 연결이 강제로 종료되었습니다.</div>
+      <div class="sys-err-code" id="err-line-4">ERR_0x004F_DEEP_WOODS // TERMINATED</div>
+    </div>
+
+    <button id="restart-btn">처음으로 돌아가기</button>
+  </section>
+
+  <canvas id="crop-canvas" width="224" height="224" style="display:none;"></canvas>
+  <canvas id="darkness-canvas" width="64" height="64" style="display:none;"></canvas>
+
+  <script>
+    const GAME_CONFIG = {
+      teachableMachineURL: "https://teachablemachine.withgoogle.com/models/y2gjY1_UR/",
+
+      holdDurationSec: 3.0,
+      confidenceThreshold: 0.70,
+      gracePeriodMs: 450,
+      showDebugInfo: false,
+
+      /* 실제 카메라 어둠 인식 연동 설정 (유지) */
+      darknessDetectRatio: 0.45,
+      darknessTriggerRatio: 0.70,
+      darkPixelLumaThreshold: 85,
+      closerMinHoldMs: 1200,
+
+      startBgSrc: "start_bg.png",
+      startBtnSrc: "start_btn.png",
+      forestFrameSrc: "frame.png",
+      reticleSrc: "reticle.png",
+      signboardSrc: "signboard.png",
+      unknownIconSrc: "icon_unknown.png",
+      monsterEyesSrc: "monster_eyes.png",
+
+      dexOrder: ["rock", "bark", "leaf", "pinecone"],
+
+      targets: [
+        {
+          id: "rock",
+          koName: "바위",
+          promptText: "바위를 찾아보세요.",
+          engName: "MOSSY STONE SPIRIT",
+          traitsText: "- 오래된 이끼 냄새가 남\n- 가만히 응시하는 것을 좋아함",
+          iconSrc: "icon_rock.png",
+          fairySrc: "fairy_rock.png",
+          fallbackIcon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><polygon points="14,48 20,24 38,16 52,30 48,48" fill="#8b9499" stroke="#222" stroke-width="3"/></svg>`,
+          fallbackFairy: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360"><circle cx="150" cy="130" r="55" fill="#9ea8ad"/><path d="M85 280 Q150 185 215 280 Z" fill="#6b757a"/></svg>`
+        },
+        {
+          id: "bark",
+          koName: "나무껍질",
+          promptText: "나무껍질을 찾아보세요.",
+          engName: "BARK WHISPERER",
+          traitsText: "- 거친 나무 옹이 뒤에 숨어 있음\n- 눅눅한 밤공기를 좋아함",
+          iconSrc: "icon_bark.png",
+          fairySrc: "fairy_bark.png",
+          fallbackIcon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="18" y="10" width="28" height="44" rx="4" fill="#8c6849" stroke="#222" stroke-width="3"/></svg>`,
+          fallbackFairy: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360"><circle cx="150" cy="130" r="55" fill="#b5906e"/><path d="M85 280 Q150 185 215 280 Z" fill="#7d5d3f"/></svg>`
+        },
+        {
+          id: "leaf",
+          koName: "나뭇잎",
+          promptText: "나뭇잎을 찾아보세요.",
+          engName: "SYLVAN LEAF GOBLIN",
+          traitsText: "- 잎사귀 가면으로 얼굴을 가림\n- 축축한 이슬을 좋아함",
+          iconSrc: "icon_leaf.png",
+          fairySrc: "fairy_leaf.png",
+          fallbackIcon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 52 C14 24, 34 12, 52 12 C52 30, 40 50, 12 52 Z" fill="#7ab85c" stroke="#222" stroke-width="3"/></svg>`,
+          fallbackFairy: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360"><circle cx="150" cy="130" r="55" fill="#9bd47d"/><path d="M85 280 Q150 185 215 280 Z" fill="#5e9643"/></svg>`
+        },
+        {
+          id: "pinecone",
+          koName: "솔방울",
+          promptText: "솔방울을 찾아보세요.",
+          engName: "PINECONE KEEPER",
+          traitsText: "- 바스락거리는 소리를 냄\n- 어두운 숲바닥을 좋아함",
+          iconSrc: "icon_pinecone.png",
+          fairySrc: "fairy_pinecone.png",
+          fallbackIcon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="32" cy="34" rx="14" ry="19" fill="#784f2a" stroke="#222" stroke-width="3"/></svg>`,
+          fallbackFairy: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360"><circle cx="150" cy="130" r="55" fill="#b88456"/><path d="M85 280 Q150 185 215 280 Z" fill="#784f2a"/></svg>`
+        }
+      ]
+    };
+
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.ambientGain = null;
+        this.ambientOsc1 = null;
+        this.ambientOsc2 = null;
+        this.isAmbientPlaying = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      }
+
+      startForestAmbience() {
+        if (!this.ctx || this.isAmbientPlaying) return;
+        this.isAmbientPlaying = true;
+
+        const now = this.ctx.currentTime;
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.setValueAtTime(0.001, now);
+        this.ambientGain.gain.linearRampToValueAtTime(0.055, now + 2.5);
+
+        this.ambientOsc1 = this.ctx.createOscillator();
+        this.ambientOsc1.type = "sine";
+        this.ambientOsc1.frequency.setValueAtTime(55, now);
+
+        this.ambientOsc2 = this.ctx.createOscillator();
+        this.ambientOsc2.type = "triangle";
+        this.ambientOsc2.frequency.setValueAtTime(58.5, now);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(140, now);
+
+        this.ambientOsc1.connect(filter);
+        this.ambientOsc2.connect(filter);
+        filter.connect(this.ambientGain);
+        this.ambientGain.connect(this.ctx.destination);
+
+        this.ambientOsc1.start(now);
+        this.ambientOsc2.start(now);
+      }
+
+      updateAmbienceStage(stage) {
+        if (!this.ctx || !this.isAmbientPlaying) return;
+        const now = this.ctx.currentTime;
+        const detuneMap = [0, 3, 9, 17, 29];
+        const freqDrop = [55, 52, 48, 43, 38];
+        this.ambientOsc1.frequency.linearRampToValueAtTime(freqDrop[stage] || 38, now + 1.5);
+        this.ambientOsc2.frequency.linearRampToValueAtTime((freqDrop[stage] || 38) + (detuneMap[stage] || 20) * 0.35, now + 1.5);
+        this.ambientGain.gain.linearRampToValueAtTime(0.055 + stage * 0.012, now + 1.5);
+      }
+
+      stopForestAmbience() {
+        if (!this.ctx || !this.isAmbientPlaying) return;
+        const now = this.ctx.currentTime;
+        this.ambientGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+        setTimeout(() => {
+          try {
+            this.ambientOsc1.stop();
+            this.ambientOsc2.stop();
+          } catch (e) {}
+          this.isAmbientPlaying = false;
+        }, 350);
+      }
+
+      playScanTick(progressRatio) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(320 + progressRatio * 240, now);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
+
+      playFairyChime(stage) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = stage <= 2
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : [493.88, 523.25, 369.99];
+
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+          gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+          gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.09 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.9);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.95);
+        });
+      }
+
+      playAnomalyWhisper() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(74, now);
+        osc.frequency.linearRampToValueAtTime(39, now + 0.55);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.09, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.65);
+      }
+
+      playHeartbeat() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.24].forEach((offset, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(idx === 0 ? 64 : 50, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(26, now + offset + 0.18);
+
+          gain.gain.setValueAtTime(0.32, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.21);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.23);
+        });
+      }
+
+      /* 실눈 틈이 벌어지며 숨을 죽일 때의 기괴한 저음 호흡 */
+      playSlitBreath() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(42, now);
+        osc.frequency.linearRampToValueAtTime(62, now + 1.2);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.14, now + 0.8);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.4);
+      }
+
+      /* 눈꺼풀이 활짝 열리며 동공이 꽂힐 때의 불길한 저주파 불협화음 */
+      playEyeOpenChord() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        [36.71, 38.89, 73.42, 185.0, 277.18].forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(140, now);
+          filter.frequency.linearRampToValueAtTime(520, now + 0.95);
+
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.78, now + 3.1);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.26, now + 0.45);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 3.25);
+        });
+      }
+
+      playSystemErrorStatic() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.4;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * 0.32;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+        noise.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+    }
+
+    class DeepInTheWoodsGame {
+      constructor() {
+        this.sound = new SoundEngine();
+        this.model = null;
+        this.modelPromise = null;
+        this.stream = null;
+
+        this.state = "START";
+        this.queue = [];
+        this.collectedIds = new Set();
+        this.currentTarget = null;
+
+        this.holdStartTime = null;
+        this.lastMatchedTime = 0;
+        this.lastTickSecond = 0;
+        this.lastFrameTime = 0;
+        this.anomalyTimer = null;
+
+        this.darknessStage = "PROMPT";
+        this.closerStartTime = null;
+        this.promptSwitchTimer = null;
+
+        this.video = document.getElementById("camera-feed");
+        this.cropCanvas = document.getElementById("crop-canvas");
+        this.cropCtx = this.cropCanvas.getContext("2d");
+        this.darkCanvas = document.getElementById("darkness-canvas");
+        this.darkCtx = this.darkCanvas.getContext("2d", { willReadFrequently: true });
+
+        this.cameraWrapper = document.getElementById("camera-wrapper");
+        this.atmosphereOverlay = document.getElementById("atmosphere-overlay");
+        this.anomalyLayer = document.getElementById("anomaly-layer");
+        this.reticleArea = document.getElementById("reticle-area");
+        this.countdownEl = document.getElementById("countdown-display");
+        this.instructionEl = document.getElementById("target-instruction");
+        this.aiStatusEl = document.getElementById("ai-status-text");
+        this.debugEl = document.getElementById("debug-bar");
+
+        this.setupCustomAssets();
+        this.initUI();
+        this.preloadModel();
+      }
+
+      setupCustomAssets() {
+        const startBtnVisual = document.getElementById("start-btn-visual");
+        startBtnVisual.onerror = () => {
+          startBtnVisual.style.display = "none";
+          document.getElementById("fallback-start-btn").style.display = "inline-block";
+        };
+
+        const frameImg = document.getElementById("forest-frame-img");
+        frameImg.onerror = () => {
+          frameImg.style.display = "none";
+          document.getElementById("fallback-frame").style.display = "block";
+        };
+
+        const reticleImg = document.getElementById("reticle-img");
+        reticleImg.onerror = () => {
+          reticleImg.style.display = "none";
+          document.getElementById("fallback-reticle").style.display = "block";
+        };
+
+        const signImg = document.getElementById("signboard-img");
+        signImg.onerror = () => {
+          signImg.style.display = "none";
+        };
+
+        const eyesImg = document.getElementById("monster-eyes-img");
+        eyesImg.onerror = () => {
+          eyesImg.src = "data:image/svg+xml;utf8," + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">
+              <rect width="600" height="260" fill="#000000"/>
+              <path d="M70 130 Q165 45 260 130 Q165 215 70 130 Z" fill="#ffd000"/>
+              <ellipse cx="165" cy="130" rx="14" ry="58" fill="#050505"/>
+              <path d="M340 130 Q435 45 530 130 Q435 215 340 130 Z" fill="#ffd000"/>
+              <ellipse cx="435" cy="130" rx="14" ry="58" fill="#050505"/>
+            </svg>
+          `);
+        };
+      }
+
+      preloadModel() {
+        if (!GAME_CONFIG.teachableMachineURL.startsWith("http")) return;
+        const baseURL = GAME_CONFIG.teachableMachineURL.endsWith("/")
+          ? GAME_CONFIG.teachableMachineURL
+          : GAME_CONFIG.teachableMachineURL + "/";
+        this.modelPromise = tmImage
+          .load(baseURL + "model.json", baseURL + "metadata.json")
+          .then((loadedModel) => {
+            this.model = loadedModel;
+            return loadedModel;
+          });
+      }
+
+      createNormalizedIconImg(src, altText, fallbackSvg) {
+        const img = document.createElement("img");
+        img.alt = altText;
+        img.className = "cropped-icon";
+
+        const loader = new Image();
+        loader.onload = () => {
+          try {
+            const w = loader.naturalWidth;
+            const h = loader.naturalHeight;
+            const tempCanvas = document.createElement("canvas");
+            tempCanvas.width = w;
+            tempCanvas.height = h;
+            const ctx = tempCanvas.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(loader, 0, 0);
+
+            const pixels = ctx.getImageData(0, 0, w, h).data;
+            const opaquePts = [];
+
+            for (let y = 0; y < h; y += 2) {
+              for (let x = 0; x < w; x += 2) {
+                if (pixels[(y * w + x) * 4 + 3] > 60) {
+                  opaquePts.push({ x, y });
+                }
+              }
+            }
+
+            if (opaquePts.length > 0) {
+              const xs = opaquePts.map((p) => p.x).sort((a, b) => a - b);
+              const ys = opaquePts.map((p) => p.y).sort((a, b) => a - b);
+              const medX = xs[Math.floor(xs.length / 2)];
+              const medY = ys[Math.floor(ys.length / 2)];
+              const maxRadius = Math.max(w, h) * 0.16;
+
+              let minX = w, minY = h, maxX = 0, maxY = 0;
+              for (const p of opaquePts) {
+                if (Math.abs(p.x - medX) <= maxRadius && Math.abs(p.y - medY) <= maxRadius) {
+                  if (p.x < minX) minX = p.x;
+                  if (p.x > maxX) maxX = p.x;
+                  if (p.y < minY) minY = p.y;
+                  if (p.y > maxY) maxY = p.y;
+                }
+              }
+
+              if (maxX > minX && maxY > minY) {
+                const pad = 4;
+                minX = Math.max(0, minX - pad);
+                minY = Math.max(0, minY - pad);
+                maxX = Math.min(w, maxX + pad);
+                maxY = Math.min(h, maxY + pad);
+
+                const cropW = maxX - minX;
+                const cropH = maxY - minY;
+                const boxSize = Math.max(cropW, cropH);
+
+                const outCanvas = document.createElement("canvas");
+                outCanvas.width = boxSize;
+                outCanvas.height = boxSize;
+                const outCtx = outCanvas.getContext("2d");
+                outCtx.drawImage(
+                  loader,
+                  minX,
+                  minY,
+                  cropW,
+                  cropH,
+                  (boxSize - cropW) / 2,
+                  (boxSize - cropH) / 2,
+                  cropW,
+                  cropH
+                );
+                img.src = outCanvas.toDataURL("image/png");
+                return;
+              }
+            }
+            img.src = src;
+          } catch (e) {
+            img.src = src;
+          }
+        };
+        loader.onerror = () => {
+          img.src = "data:image/svg+xml;utf8," + encodeURIComponent(fallbackSvg);
+        };
+        loader.src = src;
+        return img;
+      }
+
+      initUI() {
+        const dexBar = document.getElementById("encyclopedia-bar");
+        dexBar.innerHTML = "";
+
+        GAME_CONFIG.dexOrder.forEach((id) => {
+          const item = GAME_CONFIG.targets.find((t) => t.id === id);
+          if (!item) return;
+          const slot = document.createElement("div");
+          slot.className = "dex-slot";
+          slot.id = `dex-${item.id}`;
+
+          const img = this.createNormalizedIconImg(item.iconSrc, item.koName, item.fallbackIcon);
+
+          const redX = document.createElement("div");
+          redX.className = "red-x";
+          redX.innerHTML = `
+            <svg width="32" height="32" viewBox="0 0 34 34">
+              <path d="M6 6 L28 28 M28 6 L6 28" stroke="#d91e1e" stroke-width="4.5" stroke-linecap="round"/>
+            </svg>
+          `;
+
+          slot.appendChild(img);
+          slot.appendChild(redX);
+          dexBar.appendChild(slot);
+        });
+
+        const unknownSlot = document.createElement("div");
+        unknownSlot.className = "dex-slot";
+        unknownSlot.id = "dex-unknown";
+        const unknownImg = this.createNormalizedIconImg(
+          GAME_CONFIG.unknownIconSrc,
+          "?",
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="#181a19" stroke="#888" stroke-width="3"/><text x="32" y="42" fill="#fff" font-size="28" font-weight="bold" text-anchor="middle">?</text></svg>`
+        );
+        unknownSlot.appendChild(unknownImg);
+        dexBar.appendChild(unknownSlot);
+
+        document.getElementById("start-btn").addEventListener("click", () => this.startGame());
+        document.getElementById("fairy-reveal-overlay").addEventListener("click", () => this.onContinueAfterReveal());
+        document.getElementById("restart-btn").addEventListener("click", () => this.resetGame());
+      }
+
+      async startGame() {
+        const startBtn = document.getElementById("start-btn");
+        const errorBox = document.getElementById("start-error");
+        startBtn.disabled = true;
+        errorBox.style.display = "none";
+
+        try {
+          if (!GAME_CONFIG.teachableMachineURL.startsWith("http")) {
+            throw new Error("MODEL_URL_MISSING");
+          }
+
+          this.sound.init();
+          this.sound.startForestAmbience();
+
+          if (!this.modelPromise) {
+            this.preloadModel();
+          }
+
+          await Promise.all([this.initCamera(), this.modelPromise]);
+
+          this.queue = this.shuffleArray([...GAME_CONFIG.targets]);
+          this.nextTarget();
+
+          document.getElementById("start-screen").classList.remove("active");
+          document.getElementById("game-screen").classList.add("active");
+
+          this.startAnomalyLoop();
+          requestAnimationFrame((t) => this.loop(t));
+        } catch (err) {
+          startBtn.disabled = false;
+          errorBox.style.display = "block";
+          errorBox.innerHTML = this.getFriendlyErrorMessage(err);
+        }
+      }
+
+      resetGame() {
+        this.state = "START";
+        this.collectedIds.clear();
+        this.currentTarget = null;
+        this.holdStartTime = null;
+        this.lastMatchedTime = 0;
+        this.darknessStage = "PROMPT";
+        this.closerStartTime = null;
+        if (this.promptSwitchTimer) clearTimeout(this.promptSwitchTimer);
+
+        this.cameraWrapper.className = "stage-0";
+        this.atmosphereOverlay.className = "stage-0";
+
+        document.querySelectorAll(".dex-slot").forEach((slot) => {
+          slot.classList.remove("collected");
+        });
+        document.getElementById("reticle-area").style.display = "flex";
+        document.getElementById("ai-status-text").style.display = "block";
+        document.getElementById("target-instruction").style.display = "block";
+
+        const darkLayer = document.getElementById("darkness-prompt-layer");
+        darkLayer.classList.remove("active");
+        const textGroup = document.getElementById("darkness-text-group");
+        textGroup.classList.remove("fade-switching");
+
+        const eyesImg = document.getElementById("monster-eyes-img");
+        eyesImg.className = "";
+        eyesImg.style.display = "block";
+
+        const lidTop = document.getElementById("eyelid-top");
+        const lidBottom = document.getElementById("eyelid-bottom");
+        lidTop.className = "eyelid-shutter";
+        lidBottom.className = "eyelid-shutter";
+        lidTop.style.display = "block";
+        lidBottom.style.display = "block";
+
+        const sysBox = document.getElementById("system-error-box");
+        sysBox.classList.remove("active");
+        ["err-line-1", "err-line-2", "err-line-3", "err-line-4"].forEach((id) => {
+          document.getElementById(id).classList.remove("visible");
+        });
+        document.getElementById("restart-btn").classList.remove("visible");
+
+        const startBtn = document.getElementById("start-btn");
+        startBtn.disabled = false;
+
+        document.getElementById("ending-screen").classList.remove("active");
+        document.getElementById("start-screen").classList.add("active");
+      }
+
+      async initCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("HTTPS_OR_UNSUPPORTED");
+        }
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+        this.video.srcObject = this.stream;
+        await new Promise((resolve) => {
+          this.video.onloadedmetadata = () => {
+            this.video.play();
+            resolve();
+          };
+        });
+      }
+
+      getFriendlyErrorMessage(err) {
+        if (err.message === "MODEL_URL_MISSING") {
+          return "코드 상단의 teachableMachineURL 항목에 모델 주소를 입력해 주세요.";
+        }
+        if (err.message === "HTTPS_OR_UNSUPPORTED") {
+          return "보안 연결(HTTPS) 환경이 아니거나 카메라를 지원하지 않는 브라우저입니다.";
+        }
+        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+          return "카메라 접근 권한이 거부되었습니다. 브라우저 설정에서 카메라를 허용한 뒤 새로고침해 주세요.";
+        }
+        return `초기화 중 오류가 발생했습니다. (${err.message})`;
+      }
+
+      shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+      }
+
+      nextTarget() {
+        const remaining = this.queue.filter((t) => !this.collectedIds.has(t.id));
+        if (remaining.length === 0) {
+          this.enterDarknessPhase();
+          return;
+        }
+
+        this.currentTarget = remaining[0];
+        this.holdStartTime = null;
+        this.lastMatchedTime = 0;
+        this.lastTickSecond = 0;
+        this.resetCountdownUI();
+        this.state = "SEARCHING";
+
+        this.instructionEl.textContent = this.currentTarget.promptText;
+        this.aiStatusEl.textContent = `중앙 사각형 안에 ${this.currentTarget.koName}을(를) 3초간 비춰주세요`;
+      }
+
+      resetCountdownUI() {
+        this.reticleArea.classList.remove("detecting");
+        this.countdownEl.style.display = "none";
+        this.countdownEl.textContent = GAME_CONFIG.holdDurationSec.toFixed(1);
+      }
+
+      async loop(timestamp) {
+        if (this.state === "ENDING" || this.state === "START") return;
+
+        if (timestamp - this.lastFrameTime > 120) {
+          this.lastFrameTime = timestamp;
+
+          if (this.state === "SEARCHING" && this.model && this.video.readyState === 4) {
+            await this.processCustomModelRecognition();
+          } else if (this.state === "DARKNESS" && this.video.readyState >= 2) {
+            this.processDarknessRecognition();
+          }
+        }
+
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      async processCustomModelRecognition() {
+        try {
+          const vw = this.video.videoWidth;
+          const vh = this.video.videoHeight;
+          const cropSize = Math.min(vw, vh) * 0.62;
+          const sx = (vw - cropSize) / 2;
+          const sy = (vh - cropSize) / 2;
+
+          this.cropCtx.drawImage(this.video, sx, sy, cropSize, cropSize, 0, 0, 224, 224);
+
+          const predictions = await this.model.predict(this.cropCanvas);
+          predictions.sort((a, b) => b.probability - a.probability);
+          const topPred = predictions[0];
+
+          const targetPred = predictions.find(
+            (p) => p.className.trim().toLowerCase() === this.currentTarget.id
+          );
+          const targetProb = targetPred ? targetPred.probability : 0;
+
+          if (GAME_CONFIG.showDebugInfo) {
+            this.debugEl.textContent = `인식: ${topPred.className} (${Math.round(topPred.probability * 100)}%) | 목표: ${Math.round(targetProb * 100)}%`;
+          }
+
+          const now = performance.now();
+          const isMatched = targetProb >= GAME_CONFIG.confidenceThreshold;
+
+          if (isMatched) {
+            this.lastMatchedTime = now;
+            if (!this.holdStartTime) {
+              this.holdStartTime = now;
+            }
+            const elapsedSec = (now - this.holdStartTime) / 1000;
+            const remainingSec = Math.max(0, GAME_CONFIG.holdDurationSec - elapsedSec);
+
+            const tickStep = Math.floor(elapsedSec * 2);
+            if (tickStep > this.lastTickSecond) {
+              this.lastTickSecond = tickStep;
+              this.sound.playScanTick(elapsedSec / GAME_CONFIG.holdDurationSec);
+            }
+
+            this.reticleArea.classList.add("detecting");
+            this.countdownEl.style.display = "block";
+            this.countdownEl.textContent = remainingSec.toFixed(1);
+            this.aiStatusEl.textContent = `그대로 움직이지 말고 유지하세요...`;
+
+            if (elapsedSec >= GAME_CONFIG.holdDurationSec) {
+              this.onTargetCaptured(this.currentTarget);
+            }
+          } else if (this.holdStartTime !== null) {
+            if (now - this.lastMatchedTime > GAME_CONFIG.gracePeriodMs) {
+              this.holdStartTime = null;
+              this.lastTickSecond = 0;
+              this.resetCountdownUI();
+              this.aiStatusEl.textContent = `중앙 사각형 안에 ${this.currentTarget.koName}을(를) 3초간 비춰주세요`;
+            }
+          }
+        } catch (e) {}
+      }
+
+      onTargetCaptured(target) {
+        if (this.collectedIds.has(target.id)) return;
+
+        this.state = "REVEAL";
+        this.collectedIds.add(target.id);
+        this.resetCountdownUI();
+        this.debugEl.textContent = "";
+
+        const stage = this.collectedIds.size;
+        this.sound.playFairyChime(stage);
+        this.sound.updateAmbienceStage(stage);
+
+        const dexSlot = document.getElementById(`dex-${target.id}`);
+        if (dexSlot) dexSlot.classList.add("collected");
+
+        this.cameraWrapper.className = `stage-${stage}`;
+        this.atmosphereOverlay.className = `stage-${stage}`;
+
+        const fairyImg = document.getElementById("fairy-artwork");
+        fairyImg.src = target.fairySrc;
+        fairyImg.onerror = () => {
+          fairyImg.src = "data:image/svg+xml;utf8," + encodeURIComponent(target.fallbackFairy);
+        };
+
+        document.getElementById("fairy-eng-name").textContent = target.engName;
+        document.getElementById("fairy-traits-text").textContent = target.traitsText;
+
+        const remaining = this.queue.filter((t) => !this.collectedIds.has(t.id));
+        if (remaining.length > 0) {
+          this.instructionEl.textContent = remaining[0].promptText;
+          this.aiStatusEl.textContent = `중앙 사각형 안에 ${remaining[0].koName}을(를) 3초간 비춰주세요`;
+        } else {
+          this.instructionEl.textContent = "마지막 흔적을 찾아보세요.";
+          this.aiStatusEl.textContent = "주변의 어둠을 살펴보세요";
+        }
+
+        const revealOverlay = document.getElementById("fairy-reveal-overlay");
+        revealOverlay.classList.remove("active");
+        void revealOverlay.offsetWidth;
+        revealOverlay.classList.add("active");
+      }
+
+      onContinueAfterReveal() {
+        if (this.state !== "REVEAL") return;
+        document.getElementById("fairy-reveal-overlay").classList.remove("active");
+        this.nextTarget();
+      }
+
+      enterDarknessPhase() {
+        this.state = "DARKNESS";
+        this.darknessStage = "PROMPT";
+        this.closerStartTime = null;
+
+        document.getElementById("reticle-area").style.display = "none";
+        document.getElementById("ai-status-text").style.display = "none";
+        document.getElementById("target-instruction").style.display = "none";
+
+        const darkLayer = document.getElementById("darkness-prompt-layer");
+        const textGroup = document.getElementById("darkness-text-group");
+        textGroup.classList.remove("fade-switching");
+        document.getElementById("darkness-ko-text").textContent = "암흑을 비추세요.";
+        document.getElementById("darkness-en-text").textContent = "PHOTOGRAPH THE DARKNESS.";
+        darkLayer.classList.add("active");
+      }
+
+      smoothSwitchDarknessText(newKo, newEn) {
+        const textGroup = document.getElementById("darkness-text-group");
+        if (this.promptSwitchTimer) clearTimeout(this.promptSwitchTimer);
+
+        textGroup.classList.add("fade-switching");
+        this.promptSwitchTimer = setTimeout(() => {
+          document.getElementById("darkness-ko-text").textContent = newKo;
+          document.getElementById("darkness-en-text").textContent = newEn;
+          textGroup.classList.remove("fade-switching");
+        }, 420);
+      }
+
+      processDarknessRecognition() {
+        const w = this.darkCanvas.width;
+        const h = this.darkCanvas.height;
+        this.darkCtx.drawImage(this.video, 0, 0, w, h);
+
+        const frameData = this.darkCtx.getImageData(0, 0, w, h).data;
+        const totalPixels = w * h;
+        let darkPixels = 0;
+
+        for (let i = 0; i < frameData.length; i += 4) {
+          const luma = 0.299 * frameData[i] + 0.587 * frameData[i + 1] + 0.114 * frameData[i + 2];
+          if (luma < GAME_CONFIG.darkPixelLumaThreshold) {
+            darkPixels++;
+          }
+        }
+
+        const darkRatio = darkPixels / totalPixels;
+        const now = performance.now();
+
+        if (darkRatio >= GAME_CONFIG.darknessDetectRatio) {
+          if (this.darknessStage !== "CLOSER") {
+            this.darknessStage = "CLOSER";
+            this.closerStartTime = now;
+            this.sound.playAnomalyWhisper();
+            this.smoothSwitchDarknessText("더 가까이.", "CLOSER.");
+          }
+
+          if (
+            this.darknessStage === "CLOSER" &&
+            this.closerStartTime &&
+            darkRatio >= GAME_CONFIG.darknessTriggerRatio &&
+            now - this.closerStartTime >= GAME_CONFIG.closerMinHoldMs
+          ) {
+            this.triggerFinalEnding();
+          }
+        } else {
+          if (this.darknessStage !== "PROMPT") {
+            this.darknessStage = "PROMPT";
+            this.closerStartTime = null;
+            this.smoothSwitchDarknessText("암흑을 비추세요.", "PHOTOGRAPH THE DARKNESS.");
+          }
+        }
+      }
+
+      triggerFinalEnding() {
+        if (this.state === "ENDING") return;
+        this.state = "ENDING";
+
+        if (this.anomalyTimer) clearTimeout(this.anomalyTimer);
+        if (this.promptSwitchTimer) clearTimeout(this.promptSwitchTimer);
+        this.sound.stopForestAmbience();
+
+        // 1단계: 화면 전체가 칠흑 같은 어둠으로 전환
+        document.getElementById("game-screen").classList.remove("active");
+        const endingScreen = document.getElementById("ending-screen");
+        endingScreen.classList.add("active");
+
+        if (this.stream) {
+          this.stream.getTracks().forEach((track) => track.stop());
+        }
+
+        const eyesImg = document.getElementById("monster-eyes-img");
+        const lidTop = document.getElementById("eyelid-top");
+        const lidBottom = document.getElementById("eyelid-bottom");
+
+        // 2단계: 짧은 정적 속 심장 박동
+        setTimeout(() => {
+          this.sound.playHeartbeat();
+        }, 450);
+
+        setTimeout(() => {
+          this.sound.playHeartbeat();
+        }, 1250);
+
+        // 3단계: 어둠 속에서 가느다란 실눈 틈이 먼저 벌어지며 붉고 노란 안광 윤곽이 드러남
+        setTimeout(() => {
+          this.sound.playSlitBreath();
+          eyesImg.classList.add("stage-slit-glow");
+          lidTop.classList.add("slit-open");
+          lidBottom.classList.add("slit-open");
+        }, 1900);
+
+        // 4~5단계: 숨을 죽인 정적 뒤, 눈꺼풀이 활짝 벌어지며 세로 동공의 강렬한 시선이 꽂힘
+        setTimeout(() => {
+          this.sound.playEyeOpenChord();
+          eyesImg.classList.remove("stage-slit-glow");
+          void eyesImg.offsetWidth;
+
+          eyesImg.classList.add("stage-full-stare");
+          lidTop.classList.remove("slit-open");
+          lidBottom.classList.remove("slit-open");
+          lidTop.classList.add("wide-open");
+          lidBottom.classList.add("wide-open");
+
+          // 6단계: 눈이 완전히 떠진 상태로 노려보다가 조용히 암전 및 시스템 경고 출력
+          setTimeout(() => {
+            this.sound.playSystemErrorStatic();
+            lidTop.style.display = "none";
+            lidBottom.style.display = "none";
+            eyesImg.classList.add("fade-black-out");
+
+            setTimeout(() => {
+              eyesImg.style.display = "none";
+              const sysBox = document.getElementById("system-error-box");
+              sysBox.classList.add("active");
+
+              setTimeout(() => document.getElementById("err-line-1").classList.add("visible"), 300);
+              setTimeout(() => document.getElementById("err-line-2").classList.add("visible"), 1000);
+              setTimeout(() => document.getElementById("err-line-3").classList.add("visible"), 1700);
+              setTimeout(() => document.getElementById("err-line-4").classList.add("visible"), 2400);
+              setTimeout(() => document.getElementById("restart-btn").classList.add("visible"), 3400);
+            }, 650);
+          }, 3450);
+        }, 3400);
+      }
+
+      startAnomalyLoop() {
+        const scheduleNext = () => {
+          if (this.state === "ENDING" || this.state === "START") return;
+          const stage = this.collectedIds.size;
+          const baseDelay = Math.max(4000, 14000 - stage * 2400);
+          const randomDelay = baseDelay + Math.random() * 3500;
+
+          this.anomalyTimer = setTimeout(() => {
+            if ((this.state === "SEARCHING" || this.state === "DARKNESS") && stage >= 1) {
+              this.triggerRandomAnomaly(stage);
+            }
+            scheduleNext();
+          }, randomDelay);
+        };
+        scheduleNext();
+      }
+
+      triggerRandomAnomaly(stage) {
+        const roll = Math.random();
+        if (roll < 0.45) {
+          const shadow = document.createElement("div");
+          shadow.className = "anomaly-shadow";
+          const isLeft = Math.random() > 0.5;
+          shadow.style[isLeft ? "left" : "right"] = "-30px";
+          shadow.style.top = `${15 + Math.random() * 55}%`;
+          this.anomalyLayer.appendChild(shadow);
+
+          requestAnimationFrame(() => {
+            shadow.style.opacity = String(0.35 + stage * 0.14);
+          });
+
+          if (stage >= 2) this.sound.playAnomalyWhisper();
+
+          setTimeout(() => {
+            shadow.style.opacity = "0";
+            setTimeout(() => shadow.remove(), 300);
+          }, 450);
+        } else if (roll < 0.8 && stage >= 2) {
+          this.cameraWrapper.classList.add("glitch-flicker");
+          this.sound.playAnomalyWhisper();
+          setTimeout(() => {
+            this.cameraWrapper.classList.remove("glitch-flicker");
+          }, 380);
+        }
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      new DeepInTheWoodsGame();
+    });
+  </script>
+</body>
+</html>
